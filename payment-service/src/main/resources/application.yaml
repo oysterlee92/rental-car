@@ -3,6 +3,34 @@ server:
 spring:
   application:
     name: payment-service
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        # 클라이언트 재전송 중복을 줄이지만 DB·Kafka 원자성을 보장하지는 않는다.
+        enable.idempotence: true
+        delivery.timeout.ms: 10000
+        request.timeout.ms: 5000
+        max.block.ms: 5000
+    consumer:
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      enable-auto-commit: false
+      auto-offset-reset: earliest
+      max-poll-records: 1
+      properties:
+        # 한 메시지의 최대 모의 대기와 블로킹 재시도보다 길게 설정한다.
+        max.poll.interval.ms: 300000
+    template:
+      observation-enabled: true
+    listener:
+      # 리스너 정상 반환 또는 DLT 보관 성공 후 레코드 단위로 오프셋을 진행한다.
+      ack-mode: record
+      concurrency: 3
+      observation-enabled: true
   datasource:
     url: ${DB_URL:jdbc:postgresql://localhost:5433/payment}
     username: ${DB_USERNAME:payment}
@@ -17,6 +45,8 @@ spring:
   flyway:
     enabled: true
 payment:
+  # Reservation과 동일한 모드로 실행한다.
+  mode: ${PAYMENT_MODE:async}
   mock:
     min-millis: ${PAYMENT_MIN_MILLIS:200}
     max-millis: ${PAYMENT_MAX_MILLIS:5000}
@@ -51,6 +81,9 @@ management:
         reservation.checkout: true
         reservation.confirmation: true
         payment.mock: true
+        reservation.payment.result: true
+        spring.kafka.listener: true
+        spring.kafka.template: true
       maximum-expected-value:
         # 접수부터 확정까지는 화면 체류와 재확인 시간도 포함한다.
         reservation.confirmation: 10m
@@ -70,3 +103,6 @@ logging:
       # MDC의 traceId와 reservationId를 JSON 필드로 출력한다.
       console: logstash
       file: logstash
+outbox:
+  # 각 배치가 끝난 뒤 기다리는 밀리초다.
+  poll-delay: ${OUTBOX_POLL_DELAY:1000}

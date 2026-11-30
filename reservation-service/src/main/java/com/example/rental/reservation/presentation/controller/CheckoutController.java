@@ -2,7 +2,10 @@ package com.example.rental.reservation.presentation.controller;
 
 import com.example.rental.reservation.application.dto.reservation.ReservationResponse;
 import com.example.rental.reservation.application.service.CheckoutService;
+import com.example.rental.reservation.domain.enums.ReservationStatus;
+import java.net.URI;
 import java.util.UUID;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -20,10 +23,14 @@ public class CheckoutController {
     /**
      * 예약 ID로 결제를 요청하거나 기존 결과를 반환한다.
      * @param id 예약 ID
-     * @return 결제 결과를 반영한 예약
+     * @return 접수는 202, 이미 확정한 결과는 200
      */
     @PostMapping("/api/reservations/{id}/payment")
-    public ReservationResponse pay(@PathVariable UUID id) {
-        return checkout.pay(id);
+    public ResponseEntity<ReservationResponse> pay(@PathVariable UUID id) {
+        var reservation = checkout.pay(id);
+        if (reservation.status() == ReservationStatus.PAYMENT_PENDING) {
+            return ResponseEntity.accepted().location(URI.create("/api/reservations/" + id)).body(reservation);
+        }
+        return ResponseEntity.ok(reservation);
     }
 }

@@ -13,4 +13,6 @@ dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-opentelemetry'
     // 자동 설정된 RestClient.Builder로 HTTP 추적 정보를 전파한다.
     implementation 'org.springframework.boot:spring-boot-starter-restclient'
+    // JSON 문자열 메시지를 전송하고 @KafkaListener로 소비한다.
+    implementation 'org.springframework.boot:spring-boot-starter-kafka'
 }

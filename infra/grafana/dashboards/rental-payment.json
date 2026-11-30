@@ -1,6 +1,6 @@
 {
   "uid": "rental-payment",
-  "title": "렌트카 결제 지연 관측",
+  "title": "렌트카 동기·비동기 결제 관측",
   "schemaVersion": 41,
   "version": 2,
   "refresh": "5s",
@@ -12,7 +12,7 @@
     {
       "id": 100,
       "title": "메트릭 수집 상태",
-      "description": "1은 메트릭 주소 수집 성공, 0은 실패입니다. 앱 수집과 Collector 수집을 함께 확인해 주세요. 업무 처리 성공 여부와는 별개입니다.",
+      "description": "1은 메트릭 주소 수집 성공, 0은 실패입니다. 앱 수집과 Collector 수집을 함께 확인해 주세요. 비즈니스 처리 성공 여부와는 별개입니다.",
       "type": "timeseries",
       "datasource": {
         "type": "prometheus",
@@ -478,6 +478,180 @@
       ]
     },
     {
+      "id": 8,
+      "title": "비동기 결제 접수 p95",
+      "description": "아웃박스 통계는 배치 조회 시 갱신된다. 미전송 건수는 Kafka 소비 지연과 다르다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 56
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(reservation_checkout_seconds_bucket{source=\"async\"}[5m])))",
+          "legendFormat": "{{application}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "서비스별 미전송 아웃박스",
+      "description": "아웃박스 통계는 배치 조회 시 갱신된다. 미전송 건수는 Kafka 소비 지연과 다르다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 64
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (application) (outbox_pending)",
+          "legendFormat": "{{application}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "미전송 메시지 최장 경과 시간",
+      "description": "미전송 메시지 중 가장 먼저 저장된 메시지의 저장 후 경과 시간입니다. 마지막 배치 조회 시 계산한 값이며 초 단위로 기록합니다. 미전송 메시지가 없으면 0입니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 64
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max by (application) (outbox_oldest_seconds)",
+          "legendFormat": "{{application}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "메시지 전송 실패율",
+      "description": "아웃박스 통계는 배치 조회 시 갱신된다. 미전송 건수는 Kafka 소비 지연과 다르다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 72
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (application) (rate(outbox_publish_total{outcome=\"failed\"}[5m]))",
+          "legendFormat": "{{application}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "최근 5분 DLT 보관",
+      "description": "아웃박스 통계는 배치 조회 시 갱신된다. 미전송 건수는 Kafka 소비 지연과 다르다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 72
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (application, topic) (increase(messaging_dlt_total[5m]))",
+          "legendFormat": "{{application}} {{topic}}"
+        }
+      ]
+    },
+    {
+      "id": 13,
+      "title": "Kafka 소비 처리 p95",
+      "description": "아웃박스 통계는 배치 조회 시 갱신된다. 미전송 건수는 Kafka 소비 지연과 다르다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 80
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le, application) (rate(spring_kafka_listener_seconds_bucket[5m])))",
+          "legendFormat": "{{application}} {{topic}}"
+        }
+      ]
+    },
+    {
       "id": 108,
       "title": "앱 로그",
       "description": "대시보드 조회 시간 범위에서 최신 로그를 최대 200줄 표시합니다. 로그를 펼쳐 서비스와 예약 ID를 확인하고 traceId의 Tempo 링크로 이동해 주세요. 자세한 검색은 Explore를 사용해 주세요.",
@@ -490,7 +664,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 64
+        "y": 88
       },
       "options": {
         "showTime": true,
@@ -529,7 +703,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 76
+        "y": 100
       },
       "options": {
         "showTime": true,

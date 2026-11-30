@@ -20,6 +20,36 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  kafka:
+    image: apache/kafka:4.1.2
+    environment:
+      # ZooKeeper 없이 브로커와 컨트롤러를 한 노드에서 실행하는 실습 구성이다.
+      CLUSTER_ID: MkU3OEVBNTcwNTJENDM2Qk
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,EXTERNAL:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_LISTENERS: INTERNAL://0.0.0.0:9092,EXTERNAL://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:9092,EXTERNAL://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+    ports:
+      - "127.0.0.1:9092:29092"
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 5s
+      timeout: 10s
+      retries: 30
+      start_period: 20s
   # 결제 DB는 예약 DB와 분리된 계정·볼륨을 사용한다.
   payment-postgres:
     image: postgres:19.0
@@ -52,6 +82,8 @@ services:
       DB_URL: jdbc:postgresql://payment-postgres:5432/payment
       DB_USERNAME: payment
       DB_PASSWORD: payment-local
+      PAYMENT_MODE: ${PAYMENT_MODE:-async}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PAYMENT_MIN_MILLIS: ${PAYMENT_MIN_MILLIS:-200}
       PAYMENT_MAX_MILLIS: ${PAYMENT_MAX_MILLIS:-5000}
       PAYMENT_FAILURE_RATE: ${PAYMENT_FAILURE_RATE:-0.1}
@@ -65,6 +97,8 @@ services:
       otel-collector-init:
         condition: service_completed_successfully
       payment-postgres:
+        condition: service_healthy
+      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8082/actuator/health"]
@@ -85,6 +119,8 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/reservation
       DB_USERNAME: reservation
       DB_PASSWORD: reservation-local
+      PAYMENT_MODE: ${PAYMENT_MODE:-async}
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PAYMENT_BASE_URL: http://payment-service:8082
       OTLP_TRACES_ENDPOINT: http://otel-collector:4318/v1/traces
       APP_LOG_FILE: /var/log/rental/reservation-service/application.log
@@ -98,7 +134,7 @@ services:
       # PostgreSQL의 상태 확인이 성공하면 Reservation을 시작하고 테이블을 준비한다.
       postgres:
         condition: service_healthy
-      payment-service:
+      kafka:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://localhost:8081/actuator/health"]
@@ -148,6 +184,7 @@ services:
       RUN_ID: ${RUN_ID:-}
       VUS: ${VUS:-5}
       ITERATIONS: ${ITERATIONS:-20}
+      PAYMENT_WAIT_SECONDS: ${PAYMENT_WAIT_SECONDS:-120}
     volumes:
       - ./scripts:/scripts:ro
     depends_on:
@@ -268,6 +305,7 @@ volumes:
   prometheus-data:
   tempo-data:
   grafana-data:
+  kafka-data:
   loki-data:
   application-logs:
   otel-collector-data:

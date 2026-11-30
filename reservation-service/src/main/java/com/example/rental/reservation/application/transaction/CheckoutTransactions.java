@@ -1,15 +1,20 @@
 package com.example.rental.reservation.application.transaction;
 
 import com.example.rental.reservation.application.dto.payment.CheckoutCompletion;
+import com.example.rental.reservation.application.dto.payment.PaymentCommand;
 import com.example.rental.reservation.application.dto.payment.PaymentResult;
 import com.example.rental.reservation.application.dto.reservation.ReservationResponse;
 import com.example.rental.reservation.application.exception.ReservationNotFoundException;
+import com.example.rental.reservation.application.port.PaymentRequestPublisher;
+import com.example.rental.reservation.domain.enums.ReservationStatus;
+import com.example.rental.reservation.domain.exception.ReservationConflictException;
 import com.example.rental.reservation.domain.repository.ReservationRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -18,15 +23,29 @@ import org.springframework.transaction.annotation.Transactional;
 public class CheckoutTransactions {
     private final ReservationRepository reservations;
     private final Clock clock;
+    private final PaymentRequestPublisher publisher;
+    private final boolean async;
 
     /**
      * 예약 저장소와 시계를 받는다.
      * @param reservations 예약 저장소
      * @param clock 현재 시각을 제공하는 시계
+     * @param publisher 결제 요청 아웃박스 저장
+     * @param mode sync 또는 async
      */
-    public CheckoutTransactions(ReservationRepository reservations, Clock clock) {
+    public CheckoutTransactions(
+            ReservationRepository reservations,
+            Clock clock,
+            PaymentRequestPublisher publisher,
+            @Value("${payment.mode:async}") String mode
+    ) {
         this.reservations = reservations;
         this.clock = clock;
+        if (!("sync".equals(mode) || "async".equals(mode))) {
+            throw new IllegalArgumentException("결제 모드는 sync 또는 async로 설정해 주세요.");
+        }
+        this.publisher = publisher;
+        this.async = "async".equals(mode);
     }
 
     /**
@@ -40,6 +59,10 @@ public class CheckoutTransactions {
                 .orElseThrow(() -> new ReservationNotFoundException(id));
         // 만료된 선점은 EXPIRED로 커밋하고 호출한 서비스에서 결제를 거부한다.
         reservation.startPayment(LocalDateTime.now(clock));
+        if (async && reservation.getStatus() == ReservationStatus.PAYMENT_PENDING) {
+            // 상태 변경과 전송할 메시지가 함께 커밋되거나 함께 롤백된다.
+            publisher.enqueue(new PaymentCommand(id, reservation.getAmount(), reservation.getExpiresAt()));
+        }
         return ReservationResponse.from(reservation);
     }
 
@@ -52,7 +75,16 @@ public class CheckoutTransactions {
     public CheckoutCompletion complete(PaymentResult result) {
         var reservation = reservations.findByIdForUpdate(result.reservationId())
                 .orElseThrow(() -> new ReservationNotFoundException(result.reservationId()));
-        boolean confirmed = reservation.completePayment("SUCCEEDED".equals(result.status()));
+        if (reservation.getAmount() != result.amount() || !reservation.getExpiresAt().equals(result.expiresAt())
+                || !("SUCCEEDED".equals(result.status()) || "FAILED".equals(result.status()))) {
+            throw new IllegalArgumentException("결제 결과의 금액과 승인 기한, 상태를 확인해 주세요.");
+        }
+        boolean approved = "SUCCEEDED".equals(result.status());
+        if ((reservation.getStatus() == ReservationStatus.CONFIRMED && !approved)
+                || (reservation.getStatus() == ReservationStatus.PAYMENT_FAILED && approved)) {
+            throw new ReservationConflictException("이미 반영한 결제 결과와 다른 상태를 적용할 수 없습니다.");
+        }
+        boolean confirmed = reservation.completePayment(approved);
         var elapsed = Duration.between(reservation.getCreatedAt(), LocalDateTime.now(clock));
         return new CheckoutCompletion(ReservationResponse.from(reservation), confirmed, elapsed);
     }

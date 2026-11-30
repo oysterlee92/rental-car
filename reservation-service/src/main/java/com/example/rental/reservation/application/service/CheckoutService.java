@@ -13,11 +13,12 @@ import io.micrometer.observation.Observation;
 import io.micrometer.observation.ObservationRegistry;
 import java.util.UUID;
 import org.slf4j.MDC;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** 동기 결제 호출과 예약 확정의 순서를 관리한다. */
+/** 비동기 결제 접수와 비교용 동기 결제의 순서를 관리한다. */
 @Slf4j
 @Service
 public class CheckoutService {
@@ -25,6 +26,7 @@ public class CheckoutService {
     private final PaymentGateway payments;
     private final ObservationRegistry observations;
     private final MeterRegistry meters;
+    private final boolean async;
 
     /**
      * DB 처리, 결제 호출과 관측 도구를 받는다.
@@ -32,28 +34,31 @@ public class CheckoutService {
      * @param payments 결제 호출 인터페이스
      * @param observations 추적과 요청 지연 기록
      * @param meters 예약 확정 지연 기록
+     * @param mode sync 또는 async
      */
     public CheckoutService(
             CheckoutTransactions transactions,
             PaymentGateway payments,
             ObservationRegistry observations,
-            MeterRegistry meters
+            MeterRegistry meters,
+            @Value("${payment.mode:async}") String mode
     ) {
         this.transactions = transactions;
         this.payments = payments;
         this.observations = observations;
         this.meters = meters;
+        this.async = "async".equals(mode);
     }
 
     /**
-     * 저장한 예약 금액으로 결제하고 최종 상태를 반환한다.
+     * 모드에 따라 결제를 접수하거나 동기 결제를 처리한다.
      * @param id 예약 ID이자 결제 요청 키
-     * @return 확정 또는 결제 실패 상태의 예약
+     * @return 접수 또는 최종 상태의 예약
      * @throws ReservationConflictException 만료된 예약인 경우
      */
     @Transactional(propagation = Propagation.NEVER)
     public ReservationResponse pay(UUID id) {
-        return observedPay(id, "http");
+        return observedPay(id, async ? "async" : "http");
     }
 
     /**
@@ -69,7 +74,7 @@ public class CheckoutService {
     /**
      * 호출 출처를 낮은 종류 수의 태그로 기록한다.
      * @param id 예약 ID
-     * @param source http 또는 recovery
+     * @param source async, http 또는 recovery
      * @return 현재 예약 상태
      */
     private ReservationResponse observedPay(UUID id, String source) {
@@ -83,7 +88,7 @@ public class CheckoutService {
     }
 
     /**
-     * DB 트랜잭션 사이에서 HTTP 결제를 기다린다.
+     * 비동기는 접수 후 반환하고 동기 모드만 HTTP 결제를 기다린다.
      * @param id 예약 ID
      * @return 현재 예약 상태
      */
@@ -93,6 +98,10 @@ public class CheckoutService {
             throw new ReservationConflictException("선점이 만료되어 결제할 수 없습니다. 차량을 다시 검색해 주세요.");
         }
         if (reservation.status() != ReservationStatus.PAYMENT_PENDING) {
+            return reservation;
+        }
+        if (async) {
+            log.info("비동기 결제 요청을 접수했습니다.");
             return reservation;
         }
         log.info("결제를 요청했습니다.");

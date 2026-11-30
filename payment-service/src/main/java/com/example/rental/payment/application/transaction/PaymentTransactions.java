@@ -2,29 +2,43 @@ package com.example.rental.payment.application.transaction;
 
 import com.example.rental.payment.application.dto.PaymentRequest;
 import com.example.rental.payment.application.dto.PaymentResponse;
+import com.example.rental.payment.application.port.PaymentResultPublisher;
+import com.example.rental.payment.domain.enums.PaymentStatus;
 import com.example.rental.payment.domain.repository.PaymentRepository;
 import java.time.Clock;
 import java.time.LocalDateTime;
-
-import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /** 결제 요청과 최종 결과를 짧은 트랜잭션으로 저장한다. */
 @Service
-@Slf4j
 public class PaymentTransactions {
     private final PaymentRepository payments;
     private final Clock clock;
+    private final PaymentResultPublisher publisher;
+    private final boolean async;
 
     /**
      * 저장소와 현재 시각을 제공하는 시계를 받는다.
      * @param payments 도메인 저장소
      * @param clock 현재 시각을 제공하는 시계
+     * @param publisher 결제 결과 아웃박스 저장
+     * @param mode sync 또는 async
      */
-    public PaymentTransactions(PaymentRepository payments, Clock clock) {
+    public PaymentTransactions(
+            PaymentRepository payments,
+            Clock clock,
+            PaymentResultPublisher publisher,
+            @Value("${payment.mode:async}") String mode
+    ) {
         this.payments = payments;
         this.clock = clock;
+        if (!("sync".equals(mode) || "async".equals(mode))) {
+            throw new IllegalArgumentException("결제 모드는 sync 또는 async로 설정해 주세요.");
+        }
+        this.publisher = publisher;
+        this.async = "async".equals(mode);
     }
 
     /**
@@ -36,7 +50,11 @@ public class PaymentTransactions {
     public PaymentResponse open(PaymentRequest request) {
         var payment = payments.open(request.reservationId(), request.amount(), request.expiresAt());
         payment.requireSameRequest(request.amount(), request.expiresAt());
-        return PaymentResponse.from(payment);
+        var response = PaymentResponse.from(payment);
+        if (async && response.status() != PaymentStatus.PENDING) {
+            publisher.enqueue(response);
+        }
+        return response;
     }
 
     /**
@@ -49,14 +67,11 @@ public class PaymentTransactions {
     public PaymentResponse complete(PaymentRequest request, boolean approved) {
         var payment = payments.findForUpdate(request.reservationId());
         payment.requireSameRequest(request.amount(), request.expiresAt());
-        var now = LocalDateTime.now(clock);
-        log.info(
-                "요청 승인 기한={}, DB 승인 기한={}, 현재 시각={}",
-                request.expiresAt(),
-                payment.getExpiresAt(),
-                now
-        );
         payment.complete(approved, LocalDateTime.now(clock));
-        return PaymentResponse.from(payment);
+        var response = PaymentResponse.from(payment);
+        if (async) {
+            publisher.enqueue(response);
+        }
+        return response;
     }
 }

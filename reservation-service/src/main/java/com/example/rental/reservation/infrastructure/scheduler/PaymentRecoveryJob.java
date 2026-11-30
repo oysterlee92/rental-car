@@ -3,12 +3,14 @@ package com.example.rental.reservation.infrastructure.scheduler;
 import lombok.extern.slf4j.Slf4j;
 import com.example.rental.reservation.application.service.CheckoutService;
 import com.example.rental.reservation.application.transaction.CheckoutTransactions;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /** 결제 결과 반영이 끝나지 않은 예약을 주기적으로 다시 확인한다. */
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "payment.mode", havingValue = "sync")
 public class PaymentRecoveryJob {
     private final CheckoutTransactions transactions;
     private final CheckoutService checkout;

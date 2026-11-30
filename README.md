@@ -1,6 +1,6 @@
 # 렌트카 예약 시스템
 
-지점과 대여 기간으로 차량을 검색하고 선점한 뒤 모의 결제로 예약을 확정하는 MSA 프로젝트다. 차량 기간 중복과 결제 중복 반영을 막고, Kafka로 결제 접수와 실제 처리를 분리한다. 동기 HTTP 모드도 유지해 같은 조건에서 지연을 비교할 수 있다.
+지점과 대여 기간으로 차량을 검색하고 선점한 뒤 모의 결제로 예약을 확정하는 MSA 프로젝트다. 차량 기간 중복과 결제 중복 반영을 막고, Kafka로 결제 접수와 실제 처리를 분리한다. 동기 HTTP 모드로도 실행해 같은 조건에서 지연을 비교할 수 있다.
 
 ## 구현 기능
 
@@ -77,14 +77,14 @@
 | --- | --- | --- |
 | payment.requested.v1 | payment-workers | 결제 요청 |
 | payment.completed.v1 | reservation-results | 결제 결과 |
-| payment.requested.v1.DLT | 자동 업무 소비 없음 | 요청 처리 실패 보관 |
-| payment.completed.v1.DLT | 자동 업무 소비 없음 | 결과 반영 실패 보관 |
+| payment.requested.v1.DLT | 자동 비즈니스 소비 없음 | 요청 처리 실패 보관 |
+| payment.completed.v1.DLT | 자동 비즈니스 소비 없음 | 결과 반영 실패 보관 |
 
 토픽은 파티션 3개·복제본 1개이며 보관 기간은 7일이다. 같은 예약 ID를 메시지 키로 사용한다. 단일 브로커 KRaft 실습 구성이며 다중 브로커의 장애 내성을 검증하지 않는다.
 
 메시지 형식·ID 오류는 DLT로 보내고 일반 오류는 1초 간격으로 두 번 더 처리한 뒤 보관한다. DLT 전송이 실패하면 원본 소비를 완료 처리하지 않는다. DLT에 남은 결제는 실패로 단정하지 않고 PAYMENT_PENDING을 유지한다. 원인을 수정한 뒤 해당 메시지를 원본 토픽으로 재전송한다.
 
-아웃박스는 최대 10건을 60초 임대하고 트랜잭션 밖에서 Kafka 승인을 기다린다. 실패한 메시지는 5초 뒤 재시도할 수 있고 배치 종료 후 1초 뒤 다시 조회한다. 완료한 아웃박스 행은 예제에서 삭제하지 않는다. Kafka 보관 기간이 지난 메시지의 자동 복원이나 DLT 자동 업무 재처리는 제공하지 않는다.
+아웃박스는 최대 10건을 60초 임대하고 트랜잭션 밖에서 Kafka 승인을 기다린다. 실패한 메시지는 5초 뒤 재시도할 수 있고 배치 종료 후 1초 뒤 다시 조회한다. 완료한 아웃박스 행은 예제에서 삭제하지 않는다. Kafka 보관 기간이 지난 메시지의 자동 복원이나 DLT 자동 비즈니스 재처리는 제공하지 않는다.
 
 ## 날짜와 설정
 
@@ -132,7 +132,7 @@ Invoke-RestMethod 'http://localhost:8081/api/vehicles?branchId=1&pickupAt=2032-0
 
 ## 실행과 접속
 
-프로젝트 루트에서 실행한다. Flyway는 예약 DB에 V1~V5, 결제 DB에 V1~V2를 적용한다. 이미 적용된 파일은 다시 실행하지 않고 기존 데이터 볼륨을 유지한다.
+프로젝트 루트에서 실행한다. Flyway는 예약 DB에 V1~V5, 결제 DB에 V1~V2를 적용한다. Flyway는 각 DB의 이력을 확인해 아직 적용하지 않은 마이그레이션을 실행한다.
 
 loki-init은 loki-data에 완료 표시가 없을 때만 root로 소유권을 10001:10001로 맞추고 권한을 설정한다. 성공하면 완료 표시를 남긴 뒤 종료한다. 이후 Loki는 10001:10001 사용자로 실행된다.
 
@@ -161,7 +161,7 @@ docker compose ps
 | 예약 DB | localhost:5432 / reservation / reservation / reservation-local |
 | 결제 DB | localhost:5433 / payment / payment / payment-local |
 
-DB 접속 정보는 주소 / DB / 계정 / 비밀번호 순서다. 비동기 모드에서는 Payment의 HTTP 결제 API를 열지 않으며 Payment 상태 확인과 관측 주소는 유지한다.
+DB 접속 정보는 주소 / DB / 계정 / 비밀번호 순서다. 비동기 모드에서는 Payment의 HTTP 결제 API를 열지 않는다.
 
 Kafka는 처음 접속한 주소 이후에 브로커가 알려 주는 advertised listener 주소로 통신한다. 컨테이너가 localhost로 되돌아가거나 로컬 앱이 kafka라는 컨테이너 이름을 받지 않도록 내부·외부 listener를 나눴다. 호스트의 9092는 컨테이너의 외부 listener인 29092에 연결된다.
 
@@ -209,7 +209,7 @@ docker compose exec -T kafka /opt/kafka/bin/kafka-consumer-groups.sh --bootstrap
 
 LAG는 각 파티션의 아직 처리하지 못한 건수다. 결제를 모두 처리하고 나면 두 그룹의 lag가 0으로 내려가는지 확인한다. DLT에 보관하고 원본 소비 위치를 진행한 경우에도 원본 lag는 0이 될 수 있으므로 DLT 건수와 예약의 최종 상태도 같이 확인한다.
 
-각 DB의 아웃박스는 별도로 조회한다. published_at이 있는 메시지는 Kafka 전송 승인을 받은 것이며 소비자가 업무 처리를 완료했다는 뜻은 아니다.
+각 DB의 아웃박스는 별도로 조회한다. published_at이 있는 메시지는 Kafka 전송 승인을 받은 것이며 소비자가 비즈니스 처리를 완료했다는 뜻은 아니다.
 
 ```sql
 -- 예약 DB와 결제 DB에서 각각 실행한다.
@@ -292,7 +292,7 @@ $record | docker compose exec -T kafka /opt/kafka/bin/kafka-console-producer.sh 
 docker compose exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:9092 --topic payment.requested.v1.DLT --from-beginning --max-messages 1 --timeout-ms 10000 --property print.key=true --property 'key.separator=|'
 ```
 
-DLT는 자동 승인·거절 큐가 아니다. 실제 업무 메시지가 DLT에 남았다면 먼저 예외와 원래 예약·결제 상태를 확인하고 처리 코드나 조건을 수정한다. 그 뒤 읽은 메시지의 키·본문을 해당 원본 토픽으로 재전송한다. 위의 의도적으로 잘못 만든 JSON을 그대로 재전송하면 다시 DLT로 이동한다. DLT를 읽었다는 이유로 원본 예약의 상태를 직접 덮어쓰지 않는다.
+DLT는 자동 승인·거절 큐가 아니다. 실제 비즈니스 메시지가 DLT에 남았다면 먼저 예외와 원래 예약·결제 상태를 확인하고 처리 코드나 조건을 수정한다. 그 뒤 읽은 메시지의 키·본문을 해당 원본 토픽으로 재전송한다. 위의 의도적으로 잘못 만든 JSON을 그대로 재전송하면 다시 DLT로 이동한다. DLT를 읽었다는 이유로 원본 예약의 상태를 직접 덮어쓰지 않는다.
 
 ## 동기·비동기 지연 비교
 
@@ -321,7 +321,7 @@ docker compose up -d --wait payment-service reservation-service web-service
 docker compose --profile load run --rm k6 run /scripts/async-payment-latency.js
 ```
 
-기존 payment-latency.js는 200 최종 결과를 기대하는 동기 전용 스크립트다. async-payment-latency.js는 202 접수 지연과 예약 상세에서 최종 상태를 관측할 때까지의 시간을 분리한다. 기본 0.5초 간격으로 조회하므로 관측 시간에는 최대 한 조회 간격 수준의 추가 지연이 생긴다.
+payment-latency.js는 200 최종 결과를 기대하는 동기 전용 스크립트다. async-payment-latency.js는 202 접수 지연과 예약 상세에서 최종 상태를 관측할 때까지의 시간을 분리한다. 기본 0.5초 간격으로 조회하므로 관측 시간에는 최대 한 조회 간격 수준의 추가 지연이 생긴다.
 
 두 스크립트의 RUN_ID는 이미 확정한 기간 재사용을 피하는 값이다. 재실행마다 바꾸고 ITERATIONS는 1~1,000으로 사용한다. 동기 스크립트는 2030년 7월, 비동기 스크립트는 2031년 1월을 기준으로 서로 다른 슬롯을 만든다. 실제 실행 시 생성된 인수일이 미래인지 확인한다.
 
@@ -332,7 +332,7 @@ docker compose --profile load run --rm k6 run /scripts/async-payment-latency.js
 
 이 표는 측정 전 양식이다. 비동기 접수 지연이 줄어도 결제 소비가 밀리면 최종 확정 시간은 늘어날 수 있다. 가상 사용자마다 최종 상태를 기다리는 폐쇄형 부하이므로 동시에 미완료 상태로 남을 수 있는 요청도 VUS의 영향을 받는다. 이 실험만으로 지속 유입 한계 처리량을 단정하지 않는다.
 
-부하를 높일 때도 202 건수뿐 아니라 unfinished_payments, 컨슈머 lag, 오래된 미전송 시간과 예약의 PAYMENT_PENDING 체류를 함께 본다. 원래 같은 차량·기간의 동시 선점 검증은 기존 명령을 사용한다.
+부하를 높일 때도 202 건수뿐 아니라 unfinished_payments, 컨슈머 lag, 오래된 미전송 시간과 예약의 PAYMENT_PENDING 체류를 함께 본다.
 
 ```sh
 docker compose --profile load run --rm k6
@@ -348,15 +348,15 @@ docker compose --profile load run --rm k6
 | 메트릭 | Actuator → Collector prometheus 수신기 → Collector 8889 → Prometheus |
 | 추적 | 앱 OpenTelemetry → Collector 4318 → Tempo |
 
-Prometheus는 Collector의 주소만 수집한다. 앱의 OTLP 메트릭 전송은 끄며 application 태그와 기존 히스토그램 이름을 유지한다. Collector 상태는 http://localhost:13133 에서 확인하고, 전달 결과는 실제 로그·메트릭·추적 조회로 확인한다. 이 상태 주소만으로 저장소 전송 성공을 판단하지 않는다.
+Prometheus는 Collector의 주소만 수집한다. 앱의 OTLP 메트릭 전송은 끈다. Collector 상태는 http://localhost:13133 에서 확인하고, 전달 결과는 실제 로그·메트릭·추적 조회로 확인한다. 이 상태 주소만으로 저장소 전송 성공을 판단하지 않는다.
 
 Grafana의 렌트카 동기·비동기 결제 관측 대시보드에서 동기 요청 p95·p99, 비동기 접수 p95, 예약 생성부터 확정까지의 p95를 비교한다. 최근 5분 이동 구간을 사용하므로 모드 전환 직후에는 이전 실험의 데이터가 섞일 수 있다. 실험 구간과 집계 범위를 맞춰 해석한다.
 
-대시보드 위쪽에는 기본 운영 지표를 두고, 그 아래에 기존 결제 지연 패널을 유지한다. 아래쪽의 앱 로그·ERROR 로그 패널은 Loki를 조회한다.
+대시보드 위쪽에는 기본 운영 지표를, 그 아래에는 결제 지연 패널을 배치한다. 아래쪽의 앱 로그·ERROR 로그 패널은 Loki를 조회한다.
 
 | 패널 | 확인할 내용 |
 | --- | --- |
-| 메트릭 수집 상태 | 앱의 메트릭 주소와 Collector 수집 성공은 1, 실패는 0이다. 업무 기능의 정상 여부와는 별개다. |
+| 메트릭 수집 상태 | 앱의 메트릭 주소와 Collector 수집 성공은 1, 실패는 0이다. 비즈니스 기능의 정상 여부와는 별개다. |
 | 프로세스 CPU 사용률 | JVM이 보고하는 앱 프로세스의 CPU 사용률이다. 호스트나 Docker 전체 사용률은 아니다. |
 | JVM 힙 메모리 | 사용 용량과 JVM이 현재 확보한 용량을 비교한다. 확보 용량은 최대 허용 용량이나 프로세스 전체 메모리가 아니다. |
 | GC 중단 시간 비율 | 사용하지 않는 객체를 정리하는 GC 때문에 멈춘 누적 시간을 최근 5분의 비율로 본다. 개별 GC의 p95는 아니다. |
@@ -369,7 +369,7 @@ Grafana의 렌트카 동기·비동기 결제 관측 대시보드에서 동기 �
 
 로그 패널의 한 줄을 펼치면 JSON 필드와 traceId의 Tempo 링크를 확인할 수 있다. 조회 범위가 넓거나 예약 ID로 더 좁혀야 하면 Explore에서 검색한다. 패널은 Loki의 조회 결과를 표시하므로 수집되지 않은 로그를 새로 만들어 주지는 않는다.
 
-아웃박스 미전송과 오래된 미전송 시간은 DB → Kafka 구간을 보여 준다. Kafka 그룹 lag는 Kafka → 소비자의 구간을 보여 준다. Kafka 리스너 p95에는 Payment의 모의 승인 대기도 포함된다. DB 연결 사용량과 비교해 sleep 중 연결을 잡지 않는지도 확인한다.
+아웃박스의 미전송 건수와 미전송 메시지의 저장 후 경과 시간은 DB에 저장한 메시지가 Kafka로 전달되지 못하고 있는지 보여 준다. Kafka 그룹 lag는 Kafka에 저장됐지만 해당 컨슈머 그룹이 아직 처리를 완료하지 않은 메시지 수를 보여 준다. Kafka 리스너 p95에는 Payment의 모의 승인 대기도 포함된다. DB 연결 사용량과 비교해 sleep 중 연결을 잡지 않는지도 확인한다.
 
 Tempo에서는 원래 결제 접수 traceId로 추적을 찾는다. 요청이 반환된 뒤 실행된 outbox.publish와 Kafka 전송·소비, payment.mock, 결과 아웃박스 전송, reservation.payment.result가 이어지는지 확인한다. 수동 콘솔 재전송은 원래 추적 헤더를 복사하지 않으므로 별도 trace가 생길 수 있으며 reservationId로 같은 예약을 연결한다.
 
@@ -429,9 +429,9 @@ java -Duser.timezone=Asia/Seoul -jar reservation-service/build/libs/reservation-
 java -Duser.timezone=Asia/Seoul -jar web-service/build/libs/web-service.jar
 ```
 
-IntelliJ도 동일한 VM 옵션·환경 변수를 적용한다. 호스트에서 sync 비교 모드를 실행하려면 Payment와 Reservation 두 실행 설정 모두에 PAYMENT_MODE=sync를 지정한다.
+호스트에서 sync 비교 모드를 실행하려면 Payment와 Reservation 두 실행 설정 모두에 PAYMENT_MODE=sync를 지정한다.
 
-Collector의 prometheus 수신기는 기본적으로 Compose 서비스 이름을 조회한다. 호스트 앱의 메트릭을 수집하려면 infra/otel-collector/collector.yaml의 세 대상을 host.docker.internal:8080, host.docker.internal:8081, host.docker.internal:8082로 바꾸고 otel-collector를 재시작한다. Docker Desktop 기준이며 Linux Docker Engine에서는 otel-collector의 extra_hosts에 host.docker.internal:host-gateway 매핑도 추가한다. Prometheus는 otel-collector:8889 수집을 유지한다. Docker 실행으로 돌아갈 때는 Collector의 세 대상을 원래대로 되돌린다. 호스트 추적도 localhost:4318의 Collector를 사용한다. 호스트 로그는 기본 ./logs에 남고 Docker 공유 볼륨을 읽는 Collector가 자동 수집하지 않는다.
+Collector의 prometheus 수신기는 기본적으로 Compose 서비스 이름을 조회한다. 호스트 앱의 메트릭을 수집하려면 infra/otel-collector/collector.yaml의 세 대상을 host.docker.internal:8080, host.docker.internal:8081, host.docker.internal:8082로 바꾸고 otel-collector를 재시작한다. Docker Desktop 기준이며 Linux Docker Engine에서는 otel-collector의 extra_hosts에 host.docker.internal:host-gateway 매핑도 추가한다. Docker 실행으로 돌아갈 때는 Collector의 세 대상을 원래대로 되돌린다. 호스트 추적도 localhost:4318의 Collector를 사용한다. 호스트 로그는 기본 ./logs에 남고 Docker 공유 볼륨을 읽는 Collector가 자동 수집하지 않는다.
 
 종료하면 DB·Kafka·관측 데이터 볼륨은 유지한다. 로컬 JDK 앱은 각 터미널에서 Ctrl+C로 종료한다.
 
@@ -445,21 +445,21 @@ docker compose down
 | 위치 | 역할 |
 | --- | --- |
 | application/service | 선점·결제 처리 순서, Payment의 모의 승인 흐름 |
-| application/transaction | 짧은 업무 DB 트랜잭션 |
+| application/transaction | 짧은 비즈니스 DB 트랜잭션 |
 | application/dto | 기능별 요청·응답·이벤트와 아웃박스 스냅샷, 클래스마다 별도 파일 |
 | application/port | 외부 결제 호출과 메시지 보관 계약 |
 | domain/entity, domain/vo, domain/enums | 애그리거트·엔티티, 값 객체, 상태 |
-| domain/repository, domain/exception | 업무 저장소 계약과 업무 규칙 예외 |
+| domain/repository, domain/exception | 비즈니스 저장소 계약과 비즈니스 규칙 예외 |
 | infrastructure/repository/jpa, adapter | JPA 저장소와 도메인 저장소 연결 |
 | infrastructure/messaging/producer, consumer, support | 이벤트 보관 구현, Kafka 소비, 안정적인 이벤트 ID 생성 |
 | infrastructure/outbox/entity, transaction | 기술적인 메시지 보관 엔티티와 임대·완료 DB 처리 |
 | infrastructure/scheduler | 아웃박스 전송, 선점 만료, sync 모드 HTTP 재확인 |
-| infrastructure/tracing, config | 추적 문맥 저장과 앱 설정 |
+| infrastructure/tracing, config | 추적 컨텍스트 저장과 앱 설정 |
 | infrastructure/client, simulator | sync HTTP 호출과 모의 승인 지연 |
 | presentation/controller, exception | API 요청 처리와 HTTP 오류 변환 |
 | Web의 controller, client, dto | 화면·API 호출·기능별 DTO |
 
-요청·응답 DTO를 서비스나 컨트롤러의 내부 클래스로 선언하지 않는다. 기술적인 아웃박스 엔티티를 업무 애그리거트와 섞지 않는다.
+요청·응답 DTO를 서비스나 컨트롤러의 내부 클래스로 선언하지 않는다. 기술적인 아웃박스 엔티티를 비즈니스 애그리거트와 섞지 않는다.
 
 ## 프로젝트 구조
 
