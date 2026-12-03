@@ -5,6 +5,7 @@ import com.example.rental.reservation.application.dto.reservation.ReservationRes
 import com.example.rental.reservation.application.exception.ReservationNotFoundException;
 import com.example.rental.reservation.application.exception.VehicleNotFoundException;
 import com.example.rental.reservation.domain.entity.Reservation;
+import com.example.rental.reservation.domain.exception.ReservationConflictException;
 import com.example.rental.reservation.domain.repository.ReservationRepository;
 import com.example.rental.reservation.domain.repository.VehicleRepository;
 import com.example.rental.reservation.domain.vo.BranchId;
@@ -73,12 +74,16 @@ public class ReservationTransactions {
         }
         var vehicle = vehicles.findById(vehicleId)
                 .orElseThrow(() -> new VehicleNotFoundException(vehicleId));
+        var now = LocalDateTime.now(clock);
+        if (reservations.existsOverdueRental(vehicleId, now)) {
+            throw new ReservationConflictException("아직 반납되지 않은 차량입니다. 다른 차량을 선택해 주세요.");
+        }
         var reservation = Reservation.hold(
                 key,
                 branchId,
                 vehicle,
                 period,
-                LocalDateTime.now(clock),
+                now,
                 holdDuration
         );
         reservations.saveAndFlush(reservation);

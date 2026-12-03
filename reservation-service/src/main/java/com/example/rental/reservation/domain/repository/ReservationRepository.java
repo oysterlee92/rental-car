@@ -1,6 +1,7 @@
 package com.example.rental.reservation.domain.repository;
 
 import com.example.rental.reservation.domain.entity.Reservation;
+import com.example.rental.reservation.domain.exception.ReservationConflictException;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -56,4 +57,22 @@ public interface ReservationRepository {
      * @return 재확인할 예약 ID
      */
     List<UUID> findPendingIds(int limit);
+
+    /**
+     * 다른 예약에서 해당 차량을 실제 대여 중인지 확인한다.
+     *
+     * @param vehicleId 차량 ID
+     * @return RENTED 예약 존재 여부
+     */
+    boolean existsRentedVehicle(long vehicleId);
+
+    /**
+     * 반납 예정 시각에 도달했지만 실제 반납되지 않은 차량인지 확인한다.
+     *
+     * @param vehicleId 차량 ID
+     * @param now 검사 시각
+     * @return 지연 반납 대상 존재 여부
+     */
+    boolean existsOverdueRental(long vehicleId, LocalDateTime now);
+
 }

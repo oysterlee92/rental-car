@@ -1,8 +1,8 @@
 {
   "uid": "rental-payment",
-  "title": "렌트카 동기·비동기 결제 관측",
+  "title": "렌트카 예약·결제·대여 관측",
   "schemaVersion": 41,
-  "version": 3,
+  "version": 4,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -664,7 +664,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 96
+        "y": 112
       },
       "options": {
         "showTime": true,
@@ -703,7 +703,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 108
+        "y": 124
       },
       "options": {
         "showTime": true,
@@ -784,6 +784,124 @@
           "refId": "A",
           "expr": "histogram_quantile(0.95, sum by (le) (rate(payment_refund_seconds_bucket{application=\"payment-service\"}[5m])))",
           "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 112,
+      "title": "차량 인수 요청 p95",
+      "description": "서비스 진입부터 DB 커밋까지의 초 단위 처리 시간이다. 성공·재요청·거절을 포함하며 실제 차량을 사용한 시간은 아니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 96,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(reservation_pickup_seconds_bucket{application=\"reservation-service\"}[5m])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 113,
+      "title": "차량 반납 요청 p95",
+      "description": "서비스 진입부터 DB 커밋까지의 초 단위 처리 시간이다. 성공·재요청·거절을 포함하며 실제 차량을 사용한 시간은 아니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 96,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(reservation_return_seconds_bucket{application=\"reservation-service\"}[5m])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 114,
+      "title": "대여 중 예약 건수",
+      "description": "5초 주기의 최근 성공한 단일 DB 집계 값이다. DB 전체 건수여서 같은 DB를 읽는 Reservation 인스턴스 값은 합산하지 않는다. 초기·집계 실패는 NaN이며 Collector 수집 시점까지 추가 지연이 있다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 104,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(rental_active{application=\"reservation-service\"})",
+          "legendFormat": "DB 전체 건수"
+        }
+      ]
+    },
+    {
+      "id": 115,
+      "title": "예정 시각 도달 미반납 건수",
+      "description": "5초 주기의 최근 성공한 단일 DB 집계 값이다. DB 전체 건수여서 같은 DB를 읽는 Reservation 인스턴스 값은 합산하지 않는다. 초기·집계 실패는 NaN이며 Collector 수집 시점까지 추가 지연이 있다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 104,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "max(rental_overdue{application=\"reservation-service\"})",
+          "legendFormat": "DB 전체 건수"
         }
       ]
     }

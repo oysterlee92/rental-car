@@ -3,6 +3,8 @@ package com.example.rental.web.controller;
 import com.example.rental.web.client.ReservationClient;
 import com.example.rental.web.dto.search.SearchForm;
 import jakarta.servlet.http.HttpServletResponse;
+import java.time.Clock;
+import java.time.LocalDateTime;
 import java.util.UUID;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Controller;
@@ -20,14 +22,17 @@ import org.springframework.web.client.RestClientResponseException;
 @Controller
 public class ReservationPageController {
     private final ReservationClient client;
+    private final Clock clock;
 
     /**
      * Reservation API 클라이언트를 받는다.
      *
      * @param client 예약 API 클라이언트
+     * @param clock 화면 표시 조건 계산
      */
-    public ReservationPageController(ReservationClient client) {
+    public ReservationPageController(ReservationClient client, Clock clock) {
         this.client = client;
+        this.clock = clock;
     }
 
     /**
@@ -95,7 +100,12 @@ public class ReservationPageController {
     public String detail(@PathVariable UUID id, Model model, HttpServletResponse response) {
         model.addAttribute("retryAllowed", false);
         try {
-            model.addAttribute("reservation", client.findReservation(id));
+            var reservation = client.findReservation(id);
+            var now = LocalDateTime.now(clock);
+            model.addAttribute("reservation", reservation);
+            model.addAttribute("canPickUp", reservation.canPickUp(now));
+            model.addAttribute("canCancel", reservation.canCancel(now));
+            model.addAttribute("overdue", reservation.isOverdue(now));
             return "reservation";
         } catch (RestClientResponseException exception) {
             int status = exception.getStatusCode().is4xxClientError()

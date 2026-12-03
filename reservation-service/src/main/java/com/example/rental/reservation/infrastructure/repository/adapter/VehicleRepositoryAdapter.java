@@ -52,4 +52,16 @@ public class VehicleRepositoryAdapter implements VehicleRepository {
     public Optional<Vehicle> findById(long vehicleId) {
         return jpa.findById(vehicleId);
     }
+
+    /**
+     * 실제 차량 인수·반납 전 차량 행 잠금을 획득한다.
+     *
+     * @param vehicleId 차량 ID
+     * @return 조회한 차량
+     */
+    @Override
+    public Optional<Vehicle> findByIdForUpdate(long vehicleId) {
+        return jpa.findOneById(vehicleId);
+    }
+
 }

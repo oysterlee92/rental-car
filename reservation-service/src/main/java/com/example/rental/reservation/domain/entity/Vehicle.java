@@ -29,7 +29,7 @@ public class Vehicle {
     @Enumerated(EnumType.STRING)
     private VehicleStatus status;
 
-    // JPA가 DB에서 읽은 값으로 객체를 만들 때 사용하는 생성자다.
+    /** JPA가 DB에서 읽은 값으로 객체를 만들 때 사용하는 생성자다. */
     protected Vehicle() {
     }
 
@@ -68,13 +68,23 @@ public class Vehicle {
      * @throws ReservationConflictException 정비 중인 차량인 경우
      */
     public long quote(RentalPeriod period) {
-        if (status != VehicleStatus.AVAILABLE) {
-            throw new ReservationConflictException("현재 예약할 수 없는 차량입니다.");
-        }
+        requireOperational();
         try {
             return Math.multiplyExact(dailyPrice, period.billableDays());
         } catch (ArithmeticException exception) {
             throw new IllegalArgumentException("대여 기간이 요금 계산 범위를 초과했습니다.");
         }
     }
+
+    /**
+     * 정비 등으로 운영할 수 없는 차량의 예약·인도를 막는다.
+     *
+     * @throws ReservationConflictException 운영 상태가 AVAILABLE이 아닌 경우
+     */
+    public void requireOperational() {
+        if (status != VehicleStatus.AVAILABLE) {
+            throw new ReservationConflictException("현재 이용할 수 없는 차량입니다.");
+        }
+    }
+
 }

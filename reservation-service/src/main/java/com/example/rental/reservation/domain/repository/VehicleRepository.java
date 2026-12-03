@@ -26,4 +26,13 @@ public interface VehicleRepository {
      * @return 차량 정보
      */
     Optional<Vehicle> findById(long vehicleId);
+
+    /**
+     * 실제 인수·반납을 직렬화하기 위해 차량 행을 잠금 조회한다.
+     *
+     * @param vehicleId 차량 ID
+     * @return 차량 정보
+     */
+    Optional<Vehicle> findByIdForUpdate(long vehicleId);
+
 }

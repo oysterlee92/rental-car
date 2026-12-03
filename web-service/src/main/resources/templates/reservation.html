@@ -15,7 +15,9 @@
     <div th:switch="${reservation.status}" role="status">
         <p th:case="'HELD'" th:text="${paymentNotice != null ? paymentNotice : '차량을 선점했습니다. 만료 전에 결제를 진행해 주세요.'}"></p>
         <p th:case="'PAYMENT_PENDING'" th:text="${paymentNotice != null ? paymentNotice : '결제 결과를 확인하고 있습니다. 완료되면 예약 상태에 반영됩니다.'}"></p>
-        <p th:case="'CONFIRMED'">결제가 완료되어 예약이 확정되었습니다.</p>
+        <p th:case="'CONFIRMED'">결제가 완료되어 예약이 확정되었습니다. 예정 인수 시각부터 차량을 인수하실 수 있습니다.</p>
+        <p th:case="'RENTED'" th:text="${overdue ? '반납 예정 시각이 지났습니다. 차량을 반납해 주세요.' : '차량을 대여 중입니다.'}"></p>
+        <p th:case="'RETURNED'">차량 반납이 완료되었습니다.</p>
         <p th:case="'PAYMENT_FAILED'">결제가 승인되지 않아 차량 배정이 해제되었습니다. 차량을 다시 검색해 주세요.</p>
         <p th:case="'EXPIRED'">선점이 만료되었습니다. 차량을 다시 검색해 주세요.</p>
     </div>
@@ -27,6 +29,9 @@
         <p th:case="'NOT_REQUIRED'">예약이 취소되었습니다. 승인된 결제가 없어 환불할 금액이 없습니다.</p>
     </div>
     <p th:if="${cancelNotice != null and reservation.status != 'CANCELLED'}" th:text="${cancelNotice}" role="alert"></p>
+    <!-- 응답을 놓쳤어도 상세에 처리 시각이 있으면 중복 안내하지 않는다. -->
+    <p th:if="${pickupNotice != null and reservation.pickedUpAt == null}" th:text="${pickupNotice}" role="alert"></p>
+    <p th:if="${returnNotice != null and reservation.returnedAt == null}" th:text="${returnNotice}" role="alert"></p>
     <dl class="reservation-detail">
         <dt>예약 ID</dt><dd th:text="${reservation.id}"></dd>
         <dt>상태</dt><dd th:text="${reservation.status}"></dd>
@@ -35,22 +40,33 @@
         <dt th:if="${reservation.cancelledAt != null}">취소 시각</dt>
         <dd th:if="${reservation.cancelledAt != null}" th:text="${reservation.cancelledAtText()}"></dd>
         <dt>차량</dt><dd th:text="${reservation.vehicleName}"></dd>
-        <dt>인수 시각</dt><dd th:text="${reservation.pickupAtText()}"></dd>
-        <dt>반납 시각</dt><dd th:text="${reservation.returnAtText()}"></dd>
+        <dt>인수 예정 시각</dt><dd th:text="${reservation.pickupAtText()}"></dd>
+        <dt>반납 예정 시각</dt><dd th:text="${reservation.returnAtText()}"></dd>
         <dt>승인 기한</dt><dd th:text="${reservation.expiresAtText()}"></dd>
         <dt>예약 요금</dt><dd th:text="|${#numbers.formatInteger(reservation.amount, 1, 'COMMA')}원|"></dd>
+        <dt th:if="${reservation.pickedUpAt != null}">실제 인수 시각</dt>
+        <dd th:if="${reservation.pickedUpAt != null}" th:text="${reservation.pickedUpAtText()}"></dd>
+        <dt th:if="${reservation.returnedAt != null}">실제 반납 시각</dt>
+        <dd th:if="${reservation.returnedAt != null}" th:text="${reservation.returnedAtText()}"></dd>
     </dl>
     <!-- 예약 ID만 전달하고 금액은 서버에 저장한 값을 사용한다. -->
     <form th:if="${reservation.status == 'HELD'}"
           th:action="@{/reservations/{id}/payment(id=${reservation.id})}" method="post">
         <button type="submit">모의 결제</button>
     </form>
-    <a th:if="${reservation.status == 'PAYMENT_PENDING'}"
+    <a th:if="${reservation.status == 'PAYMENT_PENDING' or reservation.status == 'CONFIRMED' or reservation.status == 'RENTED'}"
        th:href="@{/reservations/{id}(id=${reservation.id})}">예약 상태 새로고침</a>
     <!-- 취소 가능 시각은 서버에서 최종 검사한다. -->
-    <form th:if="${reservation.status != 'CANCELLED'}"
+    <form th:if="${canCancel}"
           th:action="@{/reservations/{id}/cancellation(id=${reservation.id})}" method="post">
         <button type="submit">예약 취소</button>
+    </form>
+    <!-- 버튼 표시는 안내용이며 인수·반납 가능 여부는 API에서 최종 검사한다. -->
+    <form th:if="${canPickUp}" th:action="@{/reservations/{id}/pickup(id=${reservation.id})}" method="post">
+        <button type="submit">차량 인수</button>
+    </form>
+    <form th:if="${reservation.status == 'RENTED'}" th:action="@{/reservations/{id}/return(id=${reservation.id})}" method="post">
+        <button type="submit">차량 반납</button>
     </form>
     <a th:href="@{/}">차량 검색</a>
 </main>

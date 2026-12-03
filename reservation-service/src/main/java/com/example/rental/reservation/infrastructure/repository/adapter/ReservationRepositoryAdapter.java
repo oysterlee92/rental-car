@@ -106,4 +106,28 @@ public class ReservationRepositoryAdapter implements ReservationRepository {
         return jpa.findByStatusOrderByCreatedAtAscIdAsc(ReservationStatus.PAYMENT_PENDING, PageRequest.of(0, limit))
                 .stream().map(Reservation::getId).toList();
     }
+
+    /**
+     * 차량의 실제 대여가 끝나지 않았는지 확인한다.
+     *
+     * @param vehicleId 차량 ID
+     * @return RENTED 예약 존재 여부
+     */
+    @Override
+    public boolean existsRentedVehicle(long vehicleId) {
+        return jpa.existsByVehicleIdAndStatus(vehicleId, ReservationStatus.RENTED);
+    }
+
+    /**
+     * 예정 시각을 넘긴 미반납 예약을 확인한다.
+     *
+     * @param vehicleId 차량 ID
+     * @param now 검사 시각
+     * @return 지연 반납 대상 존재 여부
+     */
+    @Override
+    public boolean existsOverdueRental(long vehicleId, LocalDateTime now) {
+        return jpa.existsByVehicleIdAndStatusAndReturnAtLessThanEqual(vehicleId, ReservationStatus.RENTED, now);
+    }
+
 }

@@ -19,6 +19,8 @@ import java.util.UUID;
  * @param paymentOutcome 결제 승인 결과
  * @param refundStatus 환불 처리 상태
  * @param cancelledAt 취소 시각
+ * @param pickedUpAt 실제 인수 시각
+ * @param returnedAt 실제 반납 시각
  */
 public record ReservationView(
         UUID id,
@@ -32,7 +34,9 @@ public record ReservationView(
         String status,
         String paymentOutcome,
         String refundStatus,
-        LocalDateTime cancelledAt
+        LocalDateTime cancelledAt,
+        LocalDateTime pickedUpAt,
+        LocalDateTime returnedAt
 ) {
     /**
      * 인수 시각을 지정한 형식으로 표시한다.
@@ -75,4 +79,46 @@ public record ReservationView(
     private static String displayTime(LocalDateTime value) {
         return value.format(DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
+
+    /** @return 실제 인수 시각, 인수 전이면 빈 문자열 */
+    public String pickedUpAtText() {
+        return pickedUpAt == null ? "" : displayTime(pickedUpAt);
+    }
+
+    /** @return 실제 반납 시각, 반납 전이면 빈 문자열 */
+    public String returnedAtText() {
+        return returnedAt == null ? "" : displayTime(returnedAt);
+    }
+
+    /**
+     * 화면에서 인수 버튼을 표시할 수 있는지 판단한다.
+     *
+     * @param now 화면을 조회한 시각
+     * @return 확정 상태이며 인수 가능 시간 안인지 여부
+     */
+    public boolean canPickUp(LocalDateTime now) {
+        return "CONFIRMED".equals(status) && !now.isBefore(pickupAt) && now.isBefore(returnAt);
+    }
+
+    /**
+     * 화면에서 취소 버튼을 표시할 수 있는지 판단한다.
+     *
+     * @param now 화면을 조회한 시각
+     * @return 아직 인수하지 않았고 예정 인수 시각 전인지 여부
+     */
+    public boolean canCancel(LocalDateTime now) {
+        return !"CANCELLED".equals(status) && !"RENTED".equals(status)
+                && !"RETURNED".equals(status) && pickupAt.isAfter(now);
+    }
+
+    /**
+     * 반납 예정 시각에 도달한 미반납 상태를 판단한다.
+     *
+     * @param now 화면을 조회한 시각
+     * @return 대여 중이며 예정 반납 시각에 도달했는지 여부
+     */
+    public boolean isOverdue(LocalDateTime now) {
+        return "RENTED".equals(status) && !returnAt.isAfter(now);
+    }
+
 }

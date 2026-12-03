@@ -22,6 +22,8 @@ import java.util.UUID;
  * @param paymentOutcome 확인한 결제 결과
  * @param refundStatus 환불 확인 상태
  * @param cancelledAt 취소 시각, 취소 전에는 null
+ * @param pickedUpAt 실제 인수 시각, 인수 전에는 null
+ * @param returnedAt 실제 반납 시각, 반납 전에는 null
  */
 public record ReservationResponse(
         UUID id,
@@ -35,7 +37,9 @@ public record ReservationResponse(
         ReservationStatus status,
         PaymentOutcome paymentOutcome,
         RefundStatus refundStatus,
-        LocalDateTime cancelledAt
+        LocalDateTime cancelledAt,
+        LocalDateTime pickedUpAt,
+        LocalDateTime returnedAt
 ) {
     /**
      * 예약 객체에서 응답에 필요한 값을 읽는다.
@@ -56,7 +60,9 @@ public record ReservationResponse(
                 reservation.getStatus(),
                 reservation.getPaymentOutcome(),
                 reservation.getRefundStatus(),
-                reservation.getCancelledAt()
+                reservation.getCancelledAt(),
+                reservation.getPickedUpAt(),
+                reservation.getReturnedAt()
         );
     }
 }

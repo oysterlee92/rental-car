@@ -123,4 +123,27 @@ public class ReservationClient {
         return client.post().uri("/api/reservations/{id}/cancellation", id)
                 .retrieve().body(ReservationView.class);
     }
+
+    /**
+     * 예약 차량의 실제 인수를 요청한다.
+     *
+     * @param id 예약 ID
+     * @return 인수 후 현재 예약 상세
+     */
+    public ReservationView pickUp(UUID id) {
+        return client.post().uri("/api/reservations/{id}/pickup", id)
+                .retrieve().body(ReservationView.class);
+    }
+
+    /**
+     * 대여 차량의 실제 반납을 요청한다.
+     *
+     * @param id 예약 ID
+     * @return 반납 후 현재 예약 상세
+     */
+    public ReservationView returnVehicle(UUID id) {
+        return client.post().uri("/api/reservations/{id}/return", id)
+                .retrieve().body(ReservationView.class);
+    }
+
 }
