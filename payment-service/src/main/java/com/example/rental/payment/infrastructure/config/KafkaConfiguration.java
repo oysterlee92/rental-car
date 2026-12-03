@@ -3,7 +3,6 @@ package com.example.rental.payment.infrastructure.config;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import org.apache.kafka.clients.admin.NewTopic;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.kafka.config.TopicBuilder;
@@ -14,18 +13,21 @@ import org.springframework.kafka.listener.DefaultErrorHandler;
 import org.springframework.util.backoff.FixedBackOff;
 import tools.jackson.core.JacksonException;
 
-/** 비동기 결제 토픽과 실패 메시지 처리를 설정한다. */
+/** 결제·환불 토픽과 실패 메시지 처리를 설정한다. */
 @Configuration
-@ConditionalOnProperty(name = "payment.mode", havingValue = "async", matchIfMissing = true)
 public class KafkaConfiguration {
-    /** @return 결제 요청·결과와 각 실패 보관 토픽 */
+    /** @return 결제·환불 요청·결과와 각 실패 보관 토픽 */
     @Bean
     public NewTopics paymentTopics() {
         return new NewTopics(
                 topic("payment.requested.v1"),
                 topic("payment.completed.v1"),
                 topic("payment.requested.v1.DLT"),
-                topic("payment.completed.v1.DLT")
+                topic("payment.completed.v1.DLT"),
+                topic("refund.requested.v1"),
+                topic("refund.completed.v1"),
+                topic("refund.requested.v1.DLT"),
+                topic("refund.completed.v1.DLT")
         );
     }
 

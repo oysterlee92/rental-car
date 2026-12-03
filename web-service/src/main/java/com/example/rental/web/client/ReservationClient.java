@@ -112,4 +112,15 @@ public class ReservationClient {
         return client.post().uri("/api/reservations/{id}/payment", id)
                 .retrieve().body(ReservationView.class);
     }
+
+    /**
+     * 예약 취소를 요청하고 저장된 결과를 반환한다.
+     *
+     * @param id 취소할 예약 ID
+     * @return 취소 후 예약 상세
+     */
+    public ReservationView cancel(UUID id) {
+        return client.post().uri("/api/reservations/{id}/cancellation", id)
+                .retrieve().body(ReservationView.class);
+    }
 }

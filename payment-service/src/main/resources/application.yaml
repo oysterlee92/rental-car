@@ -81,6 +81,7 @@ management:
         reservation.checkout: true
         reservation.confirmation: true
         payment.mock: true
+        payment.refund: true
         reservation.payment.result: true
         spring.kafka.listener: true
         spring.kafka.template: true

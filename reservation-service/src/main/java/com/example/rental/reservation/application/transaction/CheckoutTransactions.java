@@ -7,7 +7,6 @@ import com.example.rental.reservation.application.dto.reservation.ReservationRes
 import com.example.rental.reservation.application.exception.ReservationNotFoundException;
 import com.example.rental.reservation.application.port.PaymentRequestPublisher;
 import com.example.rental.reservation.domain.enums.ReservationStatus;
-import com.example.rental.reservation.domain.exception.ReservationConflictException;
 import com.example.rental.reservation.domain.repository.ReservationRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -80,10 +79,6 @@ public class CheckoutTransactions {
             throw new IllegalArgumentException("결제 결과의 금액과 승인 기한, 상태를 확인해 주세요.");
         }
         boolean approved = "SUCCEEDED".equals(result.status());
-        if ((reservation.getStatus() == ReservationStatus.CONFIRMED && !approved)
-                || (reservation.getStatus() == ReservationStatus.PAYMENT_FAILED && approved)) {
-            throw new ReservationConflictException("이미 반영한 결제 결과와 다른 상태를 적용할 수 없습니다.");
-        }
         boolean confirmed = reservation.completePayment(approved);
         var elapsed = Duration.between(reservation.getCreatedAt(), LocalDateTime.now(clock));
         return new CheckoutCompletion(ReservationResponse.from(reservation), confirmed, elapsed);

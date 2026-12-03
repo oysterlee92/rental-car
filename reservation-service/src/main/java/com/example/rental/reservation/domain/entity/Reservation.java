@@ -1,6 +1,8 @@
 package com.example.rental.reservation.domain.entity;
 
 import com.example.rental.reservation.domain.enums.ReservationStatus;
+import com.example.rental.reservation.domain.enums.PaymentOutcome;
+import com.example.rental.reservation.domain.enums.RefundStatus;
 import com.example.rental.reservation.domain.exception.ReservationConflictException;
 import com.example.rental.reservation.domain.vo.BranchId;
 import com.example.rental.reservation.domain.vo.RentalPeriod;
@@ -33,11 +35,16 @@ public class Reservation {
     private LocalDateTime expiresAt;
     @Enumerated(EnumType.STRING)
     private ReservationStatus status;
+    @Enumerated(EnumType.STRING)
+    private PaymentOutcome paymentOutcome;
+    @Enumerated(EnumType.STRING)
+    private RefundStatus refundStatus;
+    private LocalDateTime cancelledAt;
     // 다른 트랜잭션이 먼저 상태를 바꿨다면 덮어쓰지 않도록 버전을 확인한다.
     @Version
     private Long version;
 
-    // JPA가 DB 조회 결과로 예약 객체를 만들 때 사용하는 생성자다.
+    /** JPA가 DB 조회 결과로 예약 객체를 만들 때 사용하는 생성자다. */
     protected Reservation() {
     }
 
@@ -81,6 +88,8 @@ public class Reservation {
         reservation.createdAt = now;
         reservation.expiresAt = now.plus(holdDuration).truncatedTo(ChronoUnit.MICROS);
         reservation.status = ReservationStatus.HELD;
+        reservation.paymentOutcome = PaymentOutcome.NOT_REQUESTED;
+        reservation.refundStatus = RefundStatus.NONE;
         return reservation;
     }
 
@@ -119,6 +128,7 @@ public class Reservation {
         expireIfDue(now);
         if (status == ReservationStatus.HELD) {
             status = ReservationStatus.PAYMENT_PENDING;
+            paymentOutcome = PaymentOutcome.PENDING;
         }
     }
 
@@ -126,9 +136,21 @@ public class Reservation {
      * 결제의 최종 결과를 한 번만 반영한다.
      * @param approved 결제 승인 여부
      * @return 이번 호출에서 예약을 새로 확정했는지 여부
-     * @throws ReservationConflictException 결제 중이 아닌 예약에 결과가 들어온 경우
+     * @throws ReservationConflictException 결제를 요청하지 않았거나 확정한 승인 결과와 다른 경우
      */
     public boolean completePayment(boolean approved) {
+        var outcome = approved ? PaymentOutcome.SUCCEEDED : PaymentOutcome.FAILED;
+        if (paymentOutcome == PaymentOutcome.NOT_REQUESTED) {
+            throw new ReservationConflictException("결제를 요청하지 않은 예약입니다.");
+        }
+        if (paymentOutcome != PaymentOutcome.PENDING && paymentOutcome != outcome) {
+            throw new ReservationConflictException("이미 확인한 결제 결과와 일치하지 않습니다.");
+        }
+        paymentOutcome = outcome;
+        // 취소 후 도착한 결과는 결제 기록에만 반영한다.
+        if (status == ReservationStatus.CANCELLED) {
+            return false;
+        }
         if (status == ReservationStatus.CONFIRMED || status == ReservationStatus.PAYMENT_FAILED) {
             return false;
         }
@@ -138,6 +160,51 @@ public class Reservation {
         status = approved ? ReservationStatus.CONFIRMED : ReservationStatus.PAYMENT_FAILED;
         return approved;
     }
+
+    /**
+     * 인수 전 예약을 취소하고 필요한 환불 확인을 표시한다.
+     * @param now 취소 요청을 처리하는 시각
+     * @return 새 환불 요청을 아웃박스에 저장해야 하는지 여부
+     * @throws ReservationConflictException 인수 시각에 도달한 경우
+     */
+    public boolean cancel(LocalDateTime now) {
+        if (status == ReservationStatus.CANCELLED) {
+            return false;
+        }
+        if (!pickupAt.isAfter(now)) {
+            throw new ReservationConflictException("인수 시각 이후에는 예약을 취소할 수 없습니다.");
+        }
+        boolean refundRequired = paymentOutcome == PaymentOutcome.PENDING
+                || paymentOutcome == PaymentOutcome.SUCCEEDED;
+        refundStatus = refundRequired ? RefundStatus.PENDING
+                : paymentOutcome == PaymentOutcome.FAILED ? RefundStatus.NOT_REQUIRED : RefundStatus.NONE;
+        cancelledAt = now.truncatedTo(ChronoUnit.MICROS);
+        status = ReservationStatus.CANCELLED;
+        return refundRequired;
+    }
+
+    /**
+     * 결제 DB가 판정한 환불 결과와 승인 여부를 함께 반영한다.
+     * @param result COMPLETED 또는 NOT_REQUIRED
+     * @throws ReservationConflictException 취소 상태나 이미 확인한 결과와 맞지 않는 경우
+     */
+    public void completeRefund(RefundStatus result) {
+        if (status != ReservationStatus.CANCELLED
+                || (result != RefundStatus.COMPLETED && result != RefundStatus.NOT_REQUIRED)) {
+            throw new ReservationConflictException("환불 결과를 반영할 수 없는 상태입니다.");
+        }
+        if (refundStatus != RefundStatus.PENDING && refundStatus != result) {
+            throw new ReservationConflictException("이미 확인한 환불 결과와 일치하지 않습니다.");
+        }
+        // 환불 결과가 결제 결과보다 먼저 도착해도 승인 여부를 확인할 수 있다.
+        boolean approved = result == RefundStatus.COMPLETED;
+        completePayment(approved);
+        refundStatus = result;
+    }
+
+    public PaymentOutcome getPaymentOutcome() { return paymentOutcome; }
+    public RefundStatus getRefundStatus() { return refundStatus; }
+    public LocalDateTime getCancelledAt() { return cancelledAt; }
 
     public LocalDateTime getCreatedAt() {
         return createdAt;

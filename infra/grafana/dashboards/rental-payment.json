@@ -2,7 +2,7 @@
   "uid": "rental-payment",
   "title": "렌트카 동기·비동기 결제 관측",
   "schemaVersion": 41,
-  "version": 2,
+  "version": 3,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -664,7 +664,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 88
+        "y": 96
       },
       "options": {
         "showTime": true,
@@ -703,7 +703,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 100
+        "y": 108
       },
       "options": {
         "showTime": true,
@@ -726,6 +726,64 @@
           "queryType": "range",
           "expr": "{compose_project=\"rental-car\", service_name=~\"web-service|reservation-service|payment-service\"} | json | __error__=\"\" | level=\"ERROR\"",
           "maxLines": 200
+        }
+      ]
+    },
+    {
+      "id": 110,
+      "title": "취소 접수 p95",
+      "description": "취소 서비스 진입부터 예약 DB 커밋까지의 처리 시간이다. Kafka 전송과 환불 완료 대기는 포함하지 않는다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 88,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(reservation_cancellation_seconds_bucket{application=\"reservation-service\"}[5m])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 111,
+      "title": "모의 환불 처리 p95",
+      "description": "Payment 환불 서비스 진입부터 모의 환불·결과 아웃박스 커밋까지의 처리 시간이다. Kafka 대기와 실제 PG 환불은 포함하지 않는다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 88,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(payment_refund_seconds_bucket{application=\"payment-service\"}[5m])))",
+          "legendFormat": "p95"
         }
       ]
     }

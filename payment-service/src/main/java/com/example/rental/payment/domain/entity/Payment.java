@@ -49,6 +49,14 @@ public class Payment {
         completedAt = now;
     }
 
+    /**
+     * 취소 요청이 승인을 앞서면 결제를 실패로 확정한다.
+     * @param now 취소 확인 시각
+     */
+    public void preventApproval(LocalDateTime now) {
+        complete(false, now);
+    }
+
     public UUID getReservationId() { return reservationId; }
     public long getAmount() { return amount; }
     public LocalDateTime getExpiresAt() { return expiresAt; }

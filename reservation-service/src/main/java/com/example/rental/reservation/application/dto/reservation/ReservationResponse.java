@@ -2,6 +2,8 @@ package com.example.rental.reservation.application.dto.reservation;
 
 import com.example.rental.reservation.domain.entity.Reservation;
 import com.example.rental.reservation.domain.enums.ReservationStatus;
+import com.example.rental.reservation.domain.enums.PaymentOutcome;
+import com.example.rental.reservation.domain.enums.RefundStatus;
 import java.time.LocalDateTime;
 import java.util.UUID;
 
@@ -16,7 +18,10 @@ import java.util.UUID;
  * @param returnAt 반납 시각
  * @param amount 확정한 원 단위 예약 요금
  * @param expiresAt 선점 만료 시각
- * @param status 현재 예약 상태
+ * @param status 예약 상태
+ * @param paymentOutcome 확인한 결제 결과
+ * @param refundStatus 환불 확인 상태
+ * @param cancelledAt 취소 시각, 취소 전에는 null
  */
 public record ReservationResponse(
         UUID id,
@@ -27,7 +32,10 @@ public record ReservationResponse(
         LocalDateTime returnAt,
         long amount,
         LocalDateTime expiresAt,
-        ReservationStatus status
+        ReservationStatus status,
+        PaymentOutcome paymentOutcome,
+        RefundStatus refundStatus,
+        LocalDateTime cancelledAt
 ) {
     /**
      * 예약 객체에서 응답에 필요한 값을 읽는다.
@@ -45,7 +53,10 @@ public record ReservationResponse(
                 reservation.getReturnAt(),
                 reservation.getAmount(),
                 reservation.getExpiresAt(),
-                reservation.getStatus()
+                reservation.getStatus(),
+                reservation.getPaymentOutcome(),
+                reservation.getRefundStatus(),
+                reservation.getCancelledAt()
         );
     }
 }

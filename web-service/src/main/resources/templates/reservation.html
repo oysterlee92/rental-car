@@ -3,8 +3,8 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <!-- 선점 또는 결제 중에만 상태를 다시 읽는다. -->
-    <meta th:if="${reservation.status == 'HELD' or reservation.status == 'PAYMENT_PENDING'}" http-equiv="refresh" content="2">
+    <!-- 선점·결제·환불 확인 중에는 상세 상태를 다시 읽는다. -->
+    <meta th:if="${reservation.status == 'HELD' or reservation.status == 'PAYMENT_PENDING' or reservation.refundStatus == 'PENDING'}" http-equiv="refresh" content="2">
     <title>예약 상세</title>
     <link rel="stylesheet" th:href="@{/search.css}">
 </head>
@@ -19,9 +19,21 @@
         <p th:case="'PAYMENT_FAILED'">결제가 승인되지 않아 차량 배정이 해제되었습니다. 차량을 다시 검색해 주세요.</p>
         <p th:case="'EXPIRED'">선점이 만료되었습니다. 차량을 다시 검색해 주세요.</p>
     </div>
+    <!-- 정상 취소 결과는 상세 상태에서만 표시한다. -->
+    <div th:if="${reservation.status == 'CANCELLED'}" th:switch="${reservation.refundStatus}" role="status">
+        <p th:case="'NONE'">예약이 취소되어 차량 배정이 해제되었습니다. 결제 요청 전이므로 환불 대상이 없습니다.</p>
+        <p th:case="'PENDING'">예약이 취소되어 차량 배정이 해제되었습니다. 결제 승인 여부와 환불 결과를 확인하고 있습니다.</p>
+        <p th:case="'COMPLETED'">예약이 취소되어 모의 전액 환불이 완료되었습니다.</p>
+        <p th:case="'NOT_REQUIRED'">예약이 취소되었습니다. 승인된 결제가 없어 환불할 금액이 없습니다.</p>
+    </div>
+    <p th:if="${cancelNotice != null and reservation.status != 'CANCELLED'}" th:text="${cancelNotice}" role="alert"></p>
     <dl class="reservation-detail">
         <dt>예약 ID</dt><dd th:text="${reservation.id}"></dd>
         <dt>상태</dt><dd th:text="${reservation.status}"></dd>
+        <dt>결제 결과</dt><dd th:text="${reservation.paymentOutcome}"></dd>
+        <dt>환불 상태</dt><dd th:text="${reservation.refundStatus}"></dd>
+        <dt th:if="${reservation.cancelledAt != null}">취소 시각</dt>
+        <dd th:if="${reservation.cancelledAt != null}" th:text="${reservation.cancelledAtText()}"></dd>
         <dt>차량</dt><dd th:text="${reservation.vehicleName}"></dd>
         <dt>인수 시각</dt><dd th:text="${reservation.pickupAtText()}"></dd>
         <dt>반납 시각</dt><dd th:text="${reservation.returnAtText()}"></dd>
@@ -35,6 +47,11 @@
     </form>
     <a th:if="${reservation.status == 'PAYMENT_PENDING'}"
        th:href="@{/reservations/{id}(id=${reservation.id})}">예약 상태 새로고침</a>
+    <!-- 취소 가능 시각은 서버에서 최종 검사한다. -->
+    <form th:if="${reservation.status != 'CANCELLED'}"
+          th:action="@{/reservations/{id}/cancellation(id=${reservation.id})}" method="post">
+        <button type="submit">예약 취소</button>
+    </form>
     <a th:href="@{/}">차량 검색</a>
 </main>
 <script>

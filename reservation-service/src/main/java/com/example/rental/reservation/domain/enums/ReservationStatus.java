@@ -11,5 +11,7 @@ public enum ReservationStatus {
     /** 결제가 승인돼 예약이 확정됐다. */
     CONFIRMED,
     /** 결제가 거절돼 배정을 해제했다. */
-    PAYMENT_FAILED
+    PAYMENT_FAILED,
+    /** 예약을 취소해 차량 배정을 해제했다. */
+    CANCELLED
 }

@@ -13,7 +13,6 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.slf4j.MDC;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -21,7 +20,6 @@ import org.springframework.stereotype.Component;
 /** 임대한 아웃박스 메시지를 Kafka에 전송한다. */
 @Slf4j
 @Component
-@ConditionalOnProperty(name = "payment.mode", havingValue = "async", matchIfMissing = true)
 public class OutboxRelay {
     private final OutboxTransactions transactions;
     private final KafkaTemplate<String, String> kafka;

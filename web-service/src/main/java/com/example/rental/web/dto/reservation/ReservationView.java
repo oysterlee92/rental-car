@@ -15,7 +15,10 @@ import java.util.UUID;
  * @param returnAt 반납 시각
  * @param amount 원 단위 예약 요금
  * @param expiresAt 선점 만료 시각
- * @param status HELD, EXPIRED, PAYMENT_PENDING, CONFIRMED 또는 PAYMENT_FAILED
+ * @param status 예약 상태
+ * @param paymentOutcome 결제 승인 결과
+ * @param refundStatus 환불 처리 상태
+ * @param cancelledAt 취소 시각
  */
 public record ReservationView(
         UUID id,
@@ -26,7 +29,10 @@ public record ReservationView(
         LocalDateTime returnAt,
         long amount,
         LocalDateTime expiresAt,
-        String status
+        String status,
+        String paymentOutcome,
+        String refundStatus,
+        LocalDateTime cancelledAt
 ) {
     /**
      * 인수 시각을 지정한 형식으로 표시한다.
@@ -53,6 +59,11 @@ public record ReservationView(
      */
     public String expiresAtText() {
         return displayTime(expiresAt);
+    }
+
+    /** @return 취소 시각, 아직 취소하지 않았으면 빈 문자열 */
+    public String cancelledAtText() {
+        return cancelledAt == null ? "" : displayTime(cancelledAt);
     }
 
     /**
