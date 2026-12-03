@@ -17,8 +17,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 
 /**
- * 예약의 대여 기간, 차량 배정과 선점 상태를 함께 관리한다.
- * 선점·결제 중·확정 상태의 기간 중복은 PostgreSQL 배제 제약이 검사한다.
+ * 예약의 기간·차량 배정·결제 결과와 실제 인수·반납 상태를 관리한다.
+ * 선점·결제 중·확정·대여 중 상태의 기간 중복은 PostgreSQL 배제 제약이 검사한다.
  */
 @Entity
 public class Reservation {
@@ -40,6 +40,8 @@ public class Reservation {
     @Enumerated(EnumType.STRING)
     private RefundStatus refundStatus;
     private LocalDateTime cancelledAt;
+    private LocalDateTime pickedUpAt;
+    private LocalDateTime returnedAt;
     // 다른 트랜잭션이 먼저 상태를 바꿨다면 덮어쓰지 않도록 버전을 확인한다.
     @Version
     private Long version;
@@ -151,7 +153,8 @@ public class Reservation {
         if (status == ReservationStatus.CANCELLED) {
             return false;
         }
-        if (status == ReservationStatus.CONFIRMED || status == ReservationStatus.PAYMENT_FAILED) {
+        if (status == ReservationStatus.CONFIRMED || status == ReservationStatus.PAYMENT_FAILED
+                || status == ReservationStatus.RENTED || status == ReservationStatus.RETURNED) {
             return false;
         }
         if (status != ReservationStatus.PAYMENT_PENDING) {
@@ -165,11 +168,14 @@ public class Reservation {
      * 인수 전 예약을 취소하고 필요한 환불 확인을 표시한다.
      * @param now 취소 요청을 처리하는 시각
      * @return 새 환불 요청을 아웃박스에 저장해야 하는지 여부
-     * @throws ReservationConflictException 인수 시각에 도달한 경우
+     * @throws ReservationConflictException 인수 시각에 도달했거나 대여를 시작한 경우
      */
     public boolean cancel(LocalDateTime now) {
         if (status == ReservationStatus.CANCELLED) {
             return false;
+        }
+        if (status == ReservationStatus.RENTED || status == ReservationStatus.RETURNED) {
+            throw new ReservationConflictException("대여를 시작한 예약은 취소할 수 없습니다.");
         }
         if (!pickupAt.isAfter(now)) {
             throw new ReservationConflictException("인수 시각 이후에는 예약을 취소할 수 없습니다.");
@@ -237,4 +243,51 @@ public class Reservation {
     public ReservationStatus getStatus() {
         return status;
     }
+
+    /**
+     * 확정된 예약의 차량 인도를 기록한다. 같은 예약의 재요청은 실제 인수 시각을 바꾸지 않는다.
+     *
+     * @param now 인도 처리 시각
+     * @throws ReservationConflictException 예약 상태·결제 결과·인수 가능 시간이 맞지 않는 경우
+     */
+    public void pickUp(LocalDateTime now) {
+        if (status == ReservationStatus.RENTED || status == ReservationStatus.RETURNED) {
+            return;
+        }
+        now = now.truncatedTo(ChronoUnit.MICROS);
+        if (status != ReservationStatus.CONFIRMED || paymentOutcome != PaymentOutcome.SUCCEEDED
+                || refundStatus != RefundStatus.NONE) {
+            throw new ReservationConflictException("결제가 확정된 예약만 대여할 수 있습니다.");
+        }
+        if (now.isBefore(pickupAt) || !now.isBefore(returnAt)) {
+            throw new ReservationConflictException("예정 인수 시각부터 반납 예정 시각 전까지만 대여할 수 있습니다.");
+        }
+        pickedUpAt = now;
+        status = ReservationStatus.RENTED;
+    }
+
+    /**
+     * 대여 중인 차량의 실제 반납을 기록한다. 지연 반납도 처리하며 예정 시각은 변경하지 않는다.
+     *
+     * @param now 반납 처리 시각
+     * @throws ReservationConflictException 대여 전이거나 실제 인수보다 반납 시각이 빠른 경우
+     */
+    public void returnVehicle(LocalDateTime now) {
+        if (status == ReservationStatus.RETURNED) {
+            return;
+        }
+        now = now.truncatedTo(ChronoUnit.MICROS);
+        if (status != ReservationStatus.RENTED) {
+            throw new ReservationConflictException("대여 중인 예약만 반납할 수 있습니다.");
+        }
+        if (now.isBefore(pickedUpAt)) {
+            throw new ReservationConflictException("반납 시각은 실제 인수 시각보다 빠를 수 없습니다.");
+        }
+        returnedAt = now;
+        status = ReservationStatus.RETURNED;
+    }
+
+    public LocalDateTime getPickedUpAt() { return pickedUpAt; }
+    public LocalDateTime getReturnedAt() { return returnedAt; }
+
 }
