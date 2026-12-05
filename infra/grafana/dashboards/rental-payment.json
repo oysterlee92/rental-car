@@ -1,8 +1,8 @@
 {
   "uid": "rental-payment",
-  "title": "렌트카 예약·결제·대여 관측",
+  "title": "렌트카 검색·예약·결제·대여 관측",
   "schemaVersion": 41,
-  "version": 4,
+  "version": 6,
   "refresh": "5s",
   "time": {
     "from": "now-15m",
@@ -664,7 +664,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 112
+        "y": 144
       },
       "options": {
         "showTime": true,
@@ -703,7 +703,7 @@
         "h": 12,
         "w": 24,
         "x": 0,
-        "y": 124
+        "y": 156
       },
       "options": {
         "showTime": true,
@@ -902,6 +902,243 @@
           "refId": "A",
           "expr": "max(rental_overdue{application=\"reservation-service\"})",
           "legendFormat": "DB 전체 건수"
+        }
+      ]
+    },
+    {
+      "id": 116,
+      "title": "차량 검색 HTTP p95·p99",
+      "description": "차량 검색 HTTP 요청 처리 시간이다. MVC 처리와 응답 직렬화를 포함하며 브라우저 네트워크 시간은 포함하지 않는다. 성공·오류 응답을 함께 집계한다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 112,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{application=\"reservation-service\",uri=\"/api/vehicles\"}[5m])))",
+          "legendFormat": "p95"
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{application=\"reservation-service\",uri=\"/api/vehicles\"}[5m])))",
+          "legendFormat": "p99"
+        }
+      ]
+    },
+    {
+      "id": 117,
+      "title": "검색 DB 경로 p95",
+      "description": "검색용 트랜잭션 호출부터 반환까지의 시간이다. 지점 검사·차량 조회·DTO 변환을 포함한다. 캐시 적중에는 기록하지 않는다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 112,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(vehicle_search_db_seconds_bucket{application=\"reservation-service\"}[5m])))",
+          "legendFormat": "p95"
+        }
+      ]
+    },
+    {
+      "id": 118,
+      "title": "검색 캐시 적중·미스/s",
+      "description": "RedisCache가 각 앱 인스턴스에서 수집한 hit·miss다. 비활성 요청은 포함하지 않으며 Redis 오류는 별도 패널에서 확인한다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 120,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (result) (rate(search_cache_lookup_total{application=\"reservation-service\"}[5m]))",
+          "legendFormat": "{{result}}"
+        }
+      ]
+    },
+    {
+      "id": 119,
+      "title": "전체 검색 요청 대비 캐시 적중 비율",
+      "description": "RedisCache hit를 차량 검색 HTTP 요청 수로 나눈 값이다. 캐시 비활성·장애 요청과 HTTP 오류도 분모에 포함된다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 120,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(search_cache_lookup_total{application=\"reservation-service\",result=\"hit\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{application=\"reservation-service\",uri=\"/api/vehicles\"}[5m])), 0.000001)",
+          "legendFormat": "hit / 전체 검색"
+        }
+      ]
+    },
+    {
+      "id": 120,
+      "title": "검색 DB 경로 호출/s",
+      "description": "지점 확인과 차량 검색을 수행한 애플리케이션 경로 호출 수다. 전체 SQL 실행 횟수나 백그라운드 DB 조회 수가 아니다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 128,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(vehicle_search_db_seconds_count{application=\"reservation-service\"}[5m]))",
+          "legendFormat": "DB 검색 경로"
+        }
+      ]
+    },
+    {
+      "id": 121,
+      "title": "검색 캐시 작업 오류/s",
+      "description": "get·put·evict·clear 작업 오류 횟수다. 한 요청에서 조회와 저장이 모두 실패할 수 있어 요청 수와 같지 않다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 128,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (operation) (rate(search_cache_errors_total{application=\"reservation-service\"}[5m]))",
+          "legendFormat": "{{operation}}"
+        }
+      ]
+    },
+    {
+      "id": 122,
+      "title": "검색 DB 경로 호출/HTTP 요청",
+      "description": "DB 검색 트랜잭션 호출 수를 검색 HTTP 요청 수로 나눈 값이다. 전체 SQL 실행 횟수와 구분하며 다른 호출 경로가 없는 환경에서 해석한다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 136,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(vehicle_search_db_seconds_count{application=\"reservation-service\"}[5m])) / clamp_min(sum(rate(http_server_requests_seconds_count{application=\"reservation-service\",uri=\"/api/vehicles\"}[5m])), 0.000001)",
+          "legendFormat": "DB 경로/검색 요청"
+        }
+      ]
+    },
+    {
+      "id": 123,
+      "title": "차량 검색 HTTP 요청/s",
+      "description": "차량 검색 API가 완료한 HTTP 요청 수다. Actuator와 지점 목록 요청은 포함하지 않는다.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 136,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum(rate(http_server_requests_seconds_count{application=\"reservation-service\",uri=\"/api/vehicles\"}[5m]))",
+          "legendFormat": "검색 HTTP 요청/s"
         }
       ]
     }

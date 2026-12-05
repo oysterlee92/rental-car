@@ -1,5 +1,7 @@
 package com.example.rental.reservation.application.transaction;
 
+import com.example.rental.reservation.application.event.VehicleSearchChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.rental.reservation.application.dto.reservation.ReservationResponse;
 import com.example.rental.reservation.application.exception.ReservationNotFoundException;
 import com.example.rental.reservation.application.exception.VehicleNotFoundException;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 실제 차량 인수·반납의 잠금 순서와 DB 커밋 경계를 담당한다. */
 @Service
 public class RentalTransactions {
+    private final ApplicationEventPublisher events;
     private final ReservationRepository reservations;
     private final VehicleRepository vehicles;
     private final Clock clock;
@@ -27,8 +30,15 @@ public class RentalTransactions {
      * @param reservations 예약 잠금 조회
      * @param vehicles 차량 잠금 조회
      * @param clock 인수·반납 시각 계산
+     * @param events 커밋 후 검색 무효화 알림
      */
-    public RentalTransactions(ReservationRepository reservations, VehicleRepository vehicles, Clock clock) {
+    public RentalTransactions(
+            ReservationRepository reservations,
+            VehicleRepository vehicles,
+            Clock clock,
+            ApplicationEventPublisher events
+    ) {
+        this.events = events;
         this.reservations = reservations;
         this.vehicles = vehicles;
         this.clock = clock;
@@ -57,6 +67,7 @@ public class RentalTransactions {
             throw new ReservationConflictException("앞 예약의 차량이 아직 반납되지 않았습니다.");
         }
         reservation.pickUp(LocalDateTime.now(clock));
+        events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
         return ReservationResponse.from(reservation);
     }
 
@@ -78,6 +89,7 @@ public class RentalTransactions {
         vehicles.findByIdForUpdate(reservation.getVehicleId())
                 .orElseThrow(() -> new VehicleNotFoundException(reservation.getVehicleId()));
         reservation.returnVehicle(LocalDateTime.now(clock));
+        events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
         return ReservationResponse.from(reservation);
     }
 }

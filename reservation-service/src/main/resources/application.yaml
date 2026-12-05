@@ -31,6 +31,15 @@ spring:
       ack-mode: record
       concurrency: 3
       observation-enabled: true
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      # 연결과 명령 응답의 대기를 각각 제한한다.
+      connect-timeout: 100ms
+      timeout: 100ms
+      repositories:
+        enabled: false
   datasource:
     # Compose에서는 환경 변수로 DB 주소를 전달하고 로컬 실행에는 기본값을 쓴다.
     url: ${DB_URL:jdbc:postgresql://localhost:5432/reservation}
@@ -48,6 +57,10 @@ spring:
   flyway:
     enabled: true
 management:
+  health:
+    redis:
+      # 검색 캐시는 선택 사항이다. 오류 시 DB 조회 경로와 캐시 지표로 확인한다.
+      enabled: false
   endpoints:
     web:
       exposure:
@@ -73,6 +86,7 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true
+        vehicle.search.db: true
         reservation.hold: true
         reservation.checkout: true
         reservation.confirmation: true
@@ -116,3 +130,7 @@ payment:
 outbox:
   # 각 배치가 끝난 뒤 기다리는 밀리초다.
   poll-delay: ${OUTBOX_POLL_DELAY:1000}
+search:
+  cache:
+    enabled: ${SEARCH_CACHE_ENABLED:true}
+    ttl: ${SEARCH_CACHE_TTL:5s}

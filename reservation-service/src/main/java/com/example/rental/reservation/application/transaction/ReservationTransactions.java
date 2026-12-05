@@ -1,5 +1,7 @@
 package com.example.rental.reservation.application.transaction;
 
+import com.example.rental.reservation.application.event.VehicleSearchChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.rental.reservation.application.dto.reservation.HoldResult;
 import com.example.rental.reservation.application.dto.reservation.ReservationResponse;
 import com.example.rental.reservation.application.exception.ReservationNotFoundException;
@@ -22,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 예약의 생성과 재조회에 사용할 트랜잭션 경계를 제공한다. */
 @Service
 public class ReservationTransactions {
+    private final ApplicationEventPublisher events;
     private final ReservationRepository reservations;
     private final VehicleRepository vehicles;
     private final Clock clock;
@@ -34,13 +37,16 @@ public class ReservationTransactions {
      * @param vehicles 차량 저장소
      * @param clock 설정한 시간대의 시계
      * @param holdDuration 설정 파일의 선점 유지 시간
+     * @param events 커밋 후 검색 무효화 알림
      */
     public ReservationTransactions(
             ReservationRepository reservations,
             VehicleRepository vehicles,
             Clock clock,
-            @Value("${reservation.hold-duration:PT5M}") Duration holdDuration
+            @Value("${reservation.hold-duration:PT5M}") Duration holdDuration,
+            ApplicationEventPublisher events
     ) {
+        this.events = events;
         this.reservations = reservations;
         this.vehicles = vehicles;
         this.clock = clock;
@@ -87,6 +93,7 @@ public class ReservationTransactions {
                 holdDuration
         );
         reservations.saveAndFlush(reservation);
+        events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
         return new HoldResult(ReservationResponse.from(reservation), true);
     }
 
@@ -108,7 +115,11 @@ public class ReservationTransactions {
     ) {
         return reservations.findByRequestKeyForUpdate(key).map(reservation -> {
             reservation.requireSameRequest(branchId, vehicleId, period);
+            var previous = reservation.getStatus();
             reservation.expireIfDue(LocalDateTime.now(clock));
+            if (previous != reservation.getStatus()) {
+                events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
+            }
             return ReservationResponse.from(reservation);
         });
     }
@@ -123,7 +134,11 @@ public class ReservationTransactions {
     public ReservationResponse find(UUID id) {
         var reservation = reservations.findByIdForUpdate(id)
                 .orElseThrow(() -> new ReservationNotFoundException(id));
+        var previous = reservation.getStatus();
         reservation.expireIfDue(LocalDateTime.now(clock));
+        if (previous != reservation.getStatus()) {
+            events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
+        }
         return ReservationResponse.from(reservation);
     }
 

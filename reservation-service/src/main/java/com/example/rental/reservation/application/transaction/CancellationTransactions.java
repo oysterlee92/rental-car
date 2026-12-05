@@ -1,5 +1,7 @@
 package com.example.rental.reservation.application.transaction;
 
+import com.example.rental.reservation.application.event.VehicleSearchChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.rental.reservation.application.dto.messaging.RefundCompleted;
 import com.example.rental.reservation.application.dto.refund.RefundCommand;
 import com.example.rental.reservation.application.dto.reservation.ReservationResponse;
@@ -17,6 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 취소 접수와 환불 결과 반영의 DB 경계를 담당한다. */
 @Service
 public class CancellationTransactions {
+    private final ApplicationEventPublisher events;
     private final ReservationRepository reservations;
     private final RefundRequestPublisher publisher;
     private final Clock clock;
@@ -26,8 +29,15 @@ public class CancellationTransactions {
      * @param reservations 예약 잠금 조회
      * @param publisher 환불 요청 저장
      * @param clock 현재 시각
+     * @param events 커밋 후 검색 무효화 알림
      */
-    public CancellationTransactions(ReservationRepository reservations, RefundRequestPublisher publisher, Clock clock) {
+    public CancellationTransactions(
+            ReservationRepository reservations,
+            RefundRequestPublisher publisher,
+            Clock clock,
+            ApplicationEventPublisher events
+    ) {
+        this.events = events;
         this.reservations = reservations;
         this.publisher = publisher;
         this.clock = clock;
@@ -43,8 +53,12 @@ public class CancellationTransactions {
     public ReservationResponse cancel(UUID id) {
         var reservation = reservations.findByIdForUpdate(id)
                 .orElseThrow(() -> new ReservationNotFoundException(id));
+        var previous = reservation.getStatus();
         if (reservation.cancel(LocalDateTime.now(clock))) {
             publisher.enqueue(new RefundCommand(id, reservation.getAmount(), reservation.getExpiresAt()));
+        }
+        if (previous != reservation.getStatus()) {
+            events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
         }
         return ReservationResponse.from(reservation);
     }

@@ -1,5 +1,7 @@
 package com.example.rental.reservation.application.transaction;
 
+import com.example.rental.reservation.application.event.VehicleSearchChanged;
+import org.springframework.context.ApplicationEventPublisher;
 import com.example.rental.reservation.application.dto.payment.CheckoutCompletion;
 import com.example.rental.reservation.application.dto.payment.PaymentCommand;
 import com.example.rental.reservation.application.dto.payment.PaymentResult;
@@ -20,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 /** 결제 시작과 완료의 DB 트랜잭션을 제공한다. */
 @Service
 public class CheckoutTransactions {
+    private final ApplicationEventPublisher events;
     private final ReservationRepository reservations;
     private final Clock clock;
     private final PaymentRequestPublisher publisher;
@@ -31,13 +34,16 @@ public class CheckoutTransactions {
      * @param clock 현재 시각을 제공하는 시계
      * @param publisher 결제 요청 아웃박스 저장
      * @param mode sync 또는 async
+     * @param events 커밋 후 검색 무효화 알림
      */
     public CheckoutTransactions(
             ReservationRepository reservations,
             Clock clock,
             PaymentRequestPublisher publisher,
-            @Value("${payment.mode:async}") String mode
+            @Value("${payment.mode:async}") String mode,
+            ApplicationEventPublisher events
     ) {
+        this.events = events;
         this.reservations = reservations;
         this.clock = clock;
         if (!("sync".equals(mode) || "async".equals(mode))) {
@@ -57,10 +63,14 @@ public class CheckoutTransactions {
         var reservation = reservations.findByIdForUpdate(id)
                 .orElseThrow(() -> new ReservationNotFoundException(id));
         // 만료된 선점은 EXPIRED로 커밋하고 호출한 서비스에서 결제를 거부한다.
+        var previous = reservation.getStatus();
         reservation.startPayment(LocalDateTime.now(clock));
         if (async && reservation.getStatus() == ReservationStatus.PAYMENT_PENDING) {
             // 상태 변경과 전송할 메시지가 함께 커밋되거나 함께 롤백된다.
             publisher.enqueue(new PaymentCommand(id, reservation.getAmount(), reservation.getExpiresAt()));
+        }
+        if (previous != reservation.getStatus()) {
+            events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
         }
         return ReservationResponse.from(reservation);
     }
@@ -79,7 +89,11 @@ public class CheckoutTransactions {
             throw new IllegalArgumentException("결제 결과의 금액과 승인 기한, 상태를 확인해 주세요.");
         }
         boolean approved = "SUCCEEDED".equals(result.status());
+        var previous = reservation.getStatus();
         boolean confirmed = reservation.completePayment(approved);
+        if (previous != reservation.getStatus()) {
+            events.publishEvent(new VehicleSearchChanged(reservation.getBranchId()));
+        }
         var elapsed = Duration.between(reservation.getCreatedAt(), LocalDateTime.now(clock));
         return new CheckoutCompletion(ReservationResponse.from(reservation), confirmed, elapsed);
     }

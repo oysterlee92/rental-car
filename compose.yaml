@@ -20,6 +20,24 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+  redis:
+    image: redis:7.4.8-alpine
+    user: "10001:10001"
+    command: ["redis-server", "/usr/local/etc/redis/redis.conf"]
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - ./infra/redis/redis.conf:/usr/local/etc/redis/redis.conf:ro
+    # 영속화 파일을 만들지 않으며 임시 디렉터리만 쓰기 가능하게 둔다.
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=16m
+    mem_limit: 512m
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 1s
+      retries: 20
   kafka:
     image: apache/kafka:4.1.2
     environment:
@@ -119,6 +137,10 @@ services:
       DB_URL: jdbc:postgresql://postgres:5432/reservation
       DB_USERNAME: reservation
       DB_PASSWORD: reservation-local
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SEARCH_CACHE_ENABLED: ${SEARCH_CACHE_ENABLED:-true}
+      SEARCH_CACHE_TTL: ${SEARCH_CACHE_TTL:-5s}
       PAYMENT_MODE: ${PAYMENT_MODE:-async}
       KAFKA_BOOTSTRAP_SERVERS: kafka:9092
       PAYMENT_BASE_URL: http://payment-service:8082
@@ -129,6 +151,9 @@ services:
     ports:
       - "127.0.0.1:8081:8081"
     depends_on:
+      # 최초 Compose 실행 시 Redis를 시작한다. 앱은 연결 실패 시 DB로 조회한다.
+      redis:
+        condition: service_started
       otel-collector-init:
         condition: service_completed_successfully
       # PostgreSQL의 상태 확인이 성공하면 Reservation을 시작하고 테이블을 준비한다.
